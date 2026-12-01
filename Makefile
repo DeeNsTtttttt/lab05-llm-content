@@ -5,7 +5,7 @@ PYTHON ?= python
 QUESTS ?= 10
 ITEMS ?= 20
 
-.PHONY: help install env precommit run generate lint format test check clean
+.PHONY: help install env precommit run generate corpus jailbreak models lint format test check clean
 
 # ---------- Установка ----------
 install: ## Установить зависимости (pip install -r requirements.txt)
@@ -22,7 +22,16 @@ run: ## Запустить демо Streamlit
 	streamlit run app/streamlit_app.py
 
 generate: ## Сгенерировать квесты и предметы (QUESTS, ITEMS)
-	$(PYTHON) -m lab05.generators --quests $(QUESTS) --items $(ITEMS)
+	$(PYTHON) -m lab05.make_corpus --quests $(QUESTS) --items $(ITEMS)
+
+corpus: ## Полный корпус: квесты, предметы и диалоги всех NPC + таблица качества
+	$(PYTHON) -m lab05.make_corpus --quests $(QUESTS) --items $(ITEMS)
+
+jailbreak: ## Прогнать провокации по NPC и записать docs/jailbreak_tests.md
+	$(PYTHON) -m lab05.jailbreak
+
+models: ## Показать модели, которые отдаёт локальный сервер (LM Studio / Ollama)
+	@curl -s http://localhost:1234/v1/models || echo "LM Studio не отвечает: запустите Developer → Start Server"
 
 # ---------- Проверка ----------
 lint: ## Проверить код линтером ruff
