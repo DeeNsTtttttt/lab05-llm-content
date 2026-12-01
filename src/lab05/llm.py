@@ -62,7 +62,8 @@ def complete(system: str, user: str, temperature: float = 0.8, max_tokens: int =
     if name == "offline":
         return offline_complete(system, user)
     if name in DEFAULT_BASE_URLS:
-        return _openai_compatible(name, system, user, temperature, max_tokens)
+        effort = os.getenv("LLM_REASONING_EFFORT", "none" if name == "lmstudio" else "").strip()
+        return _openai_compatible(name, system, user, temperature, max_tokens, effort)
     if name == "anthropic":
         return _anthropic(system, user, temperature, max_tokens)
     if name == "ollama":
@@ -70,12 +71,17 @@ def complete(system: str, user: str, temperature: float = 0.8, max_tokens: int =
     raise ValueError(f"неизвестный провайдер {name!r}; ждём один из {KNOWN_PROVIDERS}")
 
 
-def _openai_compatible(name: str, system: str, user: str, temperature: float, max_tokens: int) -> str:
+def _openai_compatible(name: str, system: str, user: str, temperature: float, max_tokens: int, effort: str = "") -> str:
     from openai import APIConnectionError, OpenAI
 
     api_key = os.getenv("OPENAI_API_KEY") or ("lm-studio" if name == "lmstudio" else "")
     if not api_key:
         raise LLMUnavailable("OPENAI_API_KEY пуст; для локального сервера поставьте LLM_PROVIDER=lmstudio")
+    # Мыслительные модели (Qwen3 и собратья) сначала выводят «рассуждение» и на локальной машине
+    # съедают им весь бюджет: ответ приходит пустой, а finish_reason=length. Поэтому запросы к
+    # LM Studio по умолчанию идут с reasoning_effort=none; LLM_REASONING_EFFORT включает его
+    # обратно (low/medium/high), а для внешних API переменная пуста — не все модели знают параметр.
+    extra = {"reasoning_effort": effort} if effort else {}
     try:
         client = OpenAI(base_url=os.getenv("LLM_BASE_URL") or DEFAULT_BASE_URLS[name], api_key=api_key)
         answer = client.chat.completions.create(
@@ -83,6 +89,7 @@ def _openai_compatible(name: str, system: str, user: str, temperature: float, ma
             temperature=temperature,
             max_tokens=max_tokens,
             messages=messages(system, user),
+            extra_body=extra,
         )
     except APIConnectionError as exc:
         hint = (
