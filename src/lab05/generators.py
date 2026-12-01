@@ -71,7 +71,15 @@ def _ask(schema: type[BaseModel], system: str, user: str, kind: str, retries: in
             obj = schema.model_validate_json(_extract_json(raw))
         except (ValidationError, ValueError) as exc:
             last_error = exc
-            FAILURES.append({"kind": kind, "attempt": str(attempt + 1), "prompt": question, "raw": raw[:900]})
+            FAILURES.append(
+                {
+                    "kind": kind,
+                    "attempt": str(attempt + 1),
+                    "prompt": question,
+                    "raw": raw[:900],
+                    "error": str(exc)[:500],
+                }
+            )
             STATS["failures"] += 1
             question = f"{user}\n\nПредыдущий ответ не прошёл проверку: {exc}. Верни ТОЛЬКО JSON по схеме."
             continue
@@ -84,7 +92,15 @@ def _ask(schema: type[BaseModel], system: str, user: str, kind: str, retries: in
         STATS["valid"] += 1
         bucket["valid"] += 1
         return obj
-    FAILURES.append({"kind": kind, "attempt": "после повторов", "prompt": user, "raw": raw[:900]})
+    FAILURES.append(
+        {
+            "kind": kind,
+            "attempt": "после повторов",
+            "prompt": user,
+            "raw": raw[:900],
+            "error": str(last_error)[:500],
+        }
+    )
     raise RuntimeError(f"{kind}: не удалось получить валидный JSON за {retries} попытки ({last_error})")
 
 
